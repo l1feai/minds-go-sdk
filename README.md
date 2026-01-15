@@ -1,11 +1,11 @@
-# Akasha Go SDK
+# Minds Go SDK
 
-Official Go SDK for AkashaDB - the cognitive database engine for AI-native applications.
+The official Minds Go SDK for the Akasha Cognitive Engine, providing unified access to memory, graph, ML, and cognitive capabilities.
 
 ## Installation
 
 ```bash
-go get github.com/l1feai/akasha-go-sdk
+go get github.com/l1feai/minds-go-sdk
 ```
 
 ## Quick Start
@@ -18,7 +18,7 @@ import (
     "fmt"
     "log"
 
-    "github.com/l1feai/akasha-go-sdk/akasha"
+    "github.com/l1feai/minds-go-sdk/akasha"
 )
 
 func main() {
@@ -75,6 +75,20 @@ func main() {
 - **Continual**: CreateTask, AddSamples, Train, Consolidate, Replay, ExportModel
 - **MHN**: CreateNetwork, StorePatterns, Retrieve, RetrieveK, Associate, GetEnergy
 
+## Related Tools
+
+| Tool | Description |
+|------|-------------|
+| `cogs` | Minds CLI - Command-line operations |
+| `mind` | Minds TUI - Interactive terminal interface |
+| `akasha` | Akasha Daemon - Background cognitive engine |
+
+## Links
+
+- [Minds Platform](https://minds.sh)
+- [Akasha Engine Documentation](https://docs.akasha.ooo)
+- [GitHub Repository](https://github.com/l1feai/minds-go-sdk)
+
 ## License
 
-Apache 2.0
+MIT OR Apache-2.0

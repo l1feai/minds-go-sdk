@@ -1,4 +1,4 @@
-module github.com/l1feai/akasha-go-sdk
+module github.com/l1feai/minds-go-sdk
 
 go 1.21
 
