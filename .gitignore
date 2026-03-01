@@ -1,0 +1,81 @@
+# Build artifacts
+target/
+debug/
+release/
+*.rlib
+*.rmeta
+*.dSYM/
+
+# Node.js
+node_modules/
+dist/
+build/
+.next/
+.turbo/
+.swc/
+.parcel-cache/
+.cache/
+bun.lockb
+pnpm-debug.log*
+npm-debug.log*
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+venv/
+.venv/
+*.egg-info/
+
+# Go
+*.test
+*.cover
+*.coverprofile
+*.prof
+
+# Rust
+Cargo.lock.bak
+*.profraw
+*.profdata
+
+# Environment / secrets
+.env
+.env.*
+!.env.example
+!.env.sample
+
+# OS
+.DS_Store
+Thumbs.db
+._*
+
+# Editor
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Logs
+*.log
+logs/
+
+# Testing / coverage
+coverage/
+*.lcov
+.nyc_output/
+
+# Temp
+*.tmp
+tmp/
+temp/
+*.bak
+
+# Database artifacts
+*.db
+*.sqlite
+*.sqlite3
+

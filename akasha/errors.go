@@ -6,15 +6,15 @@ import "fmt"
 type Error struct {
 	Code    int    `json:"code"`
 	Message string `json:"message"`
-	Details string `json:"details,omitempty"`
+	Details any    `json:"details,omitempty"`
 }
 
 // Error implements the error interface.
 func (e *Error) Error() string {
-	if e.Details != "" {
-		return fmt.Sprintf("akasha error %d: %s (%s)", e.Code, e.Message, e.Details)
+	if e.Details != nil {
+		return fmt.Sprintf("akasha: %s (code %d, details: %v)", e.Message, e.Code, e.Details)
 	}
-	return fmt.Sprintf("akasha error %d: %s", e.Code, e.Message)
+	return fmt.Sprintf("akasha: %s (code %d)", e.Message, e.Code)
 }
 
 // IsNotFound returns true if the error is a 404.

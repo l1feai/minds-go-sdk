@@ -78,17 +78,6 @@ func (c *Client) Runtime(instanceURL string) *RuntimeClient {
 	}
 }
 
-// Error represents an API error.
-type Error struct {
-	Code    int    `json:"code"`
-	Message string `json:"message"`
-	Details any    `json:"details,omitempty"`
-}
-
-func (e *Error) Error() string {
-	return fmt.Sprintf("akasha: %s (code %d)", e.Message, e.Code)
-}
-
 // doRequest performs an HTTP request with standard headers.
 func (c *Client) doRequest(ctx context.Context, method, path string, body any) ([]byte, error) {
 	url := c.config.BaseURL + path
