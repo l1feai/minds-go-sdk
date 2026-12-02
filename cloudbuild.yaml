@@ -1,0 +1,35 @@
+# go vet + test (offline), then the live proof when _MIND_ID is set.
+# _SOURCE=local runs this checkout; _SOURCE=proxy fetches github.com/l1feai/minds-go-sdk@_VERSION through proxy.golang.org.
+substitutions:
+  _MIND_ID: ''
+  _KEY_SECRET: minds-sdk-proof-testorg-key
+  _SOURCE: local
+  _VERSION: v0.1.0
+options:
+  logging: CLOUD_LOGGING_ONLY
+  substitutionOption: ALLOW_LOOSE
+  dynamicSubstitutions: true
+availableSecrets:
+  secretManager:
+    - versionName: projects/l1fe-minds-fc/secrets/${_KEY_SECRET}/versions/latest
+      env: MINDS_API_KEY
+steps:
+  - id: test
+    name: golang:1.23
+    entrypoint: bash
+    args: ['-ceu', 'go vet ./... && go test ./... && go build ./...']
+  - id: live-proof
+    name: golang:1.23
+    secretEnv: [MINDS_API_KEY]
+    entrypoint: bash
+    args:
+      - -ceu
+      - |
+        [ -n "${_MIND_ID}" ] || { echo "no _MIND_ID: live proof skipped"; exit 0; }
+        export MINDS_MIND_ID=${_MIND_ID} PROOF_TAG=proof-go-$BUILD_ID
+        if [ "${_SOURCE}" = proxy ]; then
+          mkdir -p /tmp/p && cd /tmp/p && go mod init proof >/dev/null 2>&1
+          GOFLAGS=-mod=mod GOPROXY=https://proxy.golang.org go run github.com/l1feai/minds-go-sdk/cmd/minds-proof@${_VERSION}
+        else
+          go run ./cmd/minds-proof
+        fi
