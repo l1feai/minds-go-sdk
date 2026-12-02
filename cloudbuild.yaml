@@ -1,0 +1,14 @@
+# Test (offline) and, with a key, the live proof. Proof after release: _SOURCE=proxy installs the tagged module through proxy.golang.org.
+substitutions:
+  _MIND_ID: ''
+  _KEY_SECRET: minds-sdk-proof-testorg-key
+  _SOURCE: local
+  _VERSION: v0.1.0
+options:
+  logging: CLOUD_LOGGING_ONLY
+  substitutionOption: ALLOW_LOOSE
+steps:
+  - id: test
+    name: golang:1.23
+    entrypoint: bash
+    args: ['-ceu', 'go vet ./... && go test ./... && go build ./...']
