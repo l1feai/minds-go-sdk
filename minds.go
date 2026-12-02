@@ -33,6 +33,8 @@ import (
 // Version of this SDK.
 const Version = "0.1.0"
 
+const maxAnswer = 32 << 20
+
 // DefaultBaseURL is the public OneOS API gateway.
 const DefaultBaseURL = "https://os.one.ml/api"
 
@@ -101,8 +103,15 @@ type Error struct {
 	OperationID string
 	// Outcome is "unknown" when a write may or may not have happened.
 	Outcome string
-	Body    json.RawMessage
+	// IdempotencyKey is the key a keyed write was sent with; retry an unknown outcome with the same key.
+	IdempotencyKey string
+	Body           json.RawMessage
+	// Err is the underlying cause (for example context.DeadlineExceeded), for errors.Is.
+	Err error
 }
+
+// Unwrap returns the underlying cause.
+func (e *Error) Unwrap() error { return e.Err }
 
 func (e *Error) Error() string {
 	if e.RequestID != "" {
@@ -185,6 +194,8 @@ type CallInput struct {
 	Headers map[string]string
 }
 
+var noRetry = map[string]bool{"minds_deleteMind": true, "minds_resumeMind": true, "minds_stopMind": true, "minds_resizeMind": true, "minds_setScaling": true}
+
 var lifecycle = map[string]bool{"minds_createMind": true, "minds_deleteMind": true, "minds_resumeMind": true, "minds_stopMind": true, "minds_resizeMind": true, "minds_setScaling": true}
 
 // Call invokes any Minds operation by id and decodes the JSON answer into out (which may be nil).
@@ -221,7 +232,10 @@ func (c *Client) Call(ctx context.Context, operationID string, in CallInput, out
 		}
 		body = b
 	}
-	idempotent := op.Method == http.MethodGet || in.Headers["idempotency-key"] != ""
+	// Reads retry; of the keyed writes only create may repeat with its key. Resume/stop/delete/resize never auto-retry (API rule).
+	idempotent := op.Method == http.MethodGet || (in.Headers["idempotency-key"] != "" && !noRetry[op.ID])
+	write := op.Method != http.MethodGet
+	key := in.Headers["idempotency-key"]
 	for attempt := 0; ; attempt++ {
 		req, err := http.NewRequestWithContext(ctx, op.Method, c.baseURL+path, bytes.NewReader(body))
 		if err != nil {
@@ -239,17 +253,25 @@ func (c *Client) Call(ctx context.Context, operationID string, in CallInput, out
 		res, err := c.http.Do(req)
 		if err != nil {
 			if ctx.Err() == nil && attempt < c.maxRetries && idempotent {
-				sleep(ctx, backoff(attempt, ""))
-				continue
+				if sleep(ctx, backoff(attempt, "")); ctx.Err() == nil {
+					continue
+				}
 			}
-			e := &Error{Code: "TRANSPORT_ERROR", OperationID: operationID, Message: operationID + " did not get an answer: " + err.Error()}
-			if op.Method != http.MethodGet {
+			cause := err
+			if ctx.Err() != nil {
+				cause = ctx.Err()
+			}
+			e := &Error{Code: "TRANSPORT_ERROR", OperationID: operationID, Message: operationID + " did not get an answer: " + cause.Error(), Err: cause, IdempotencyKey: key}
+			if write {
 				e.Outcome = "unknown"
 			}
 			return e
 		}
-		raw, _ := io.ReadAll(io.LimitReader(res.Body, 8<<20))
+		raw, _ := io.ReadAll(io.LimitReader(res.Body, maxAnswer+1))
 		res.Body.Close()
+		if len(raw) > maxAnswer {
+			return &Error{Status: res.StatusCode, Code: "ANSWER_TOO_LARGE", OperationID: operationID, Message: fmt.Sprintf("the answer is larger than %d MiB; narrow the query or page through it", maxAnswer>>20)}
+		}
 		if res.StatusCode >= 200 && res.StatusCode < 300 {
 			if out == nil || len(raw) == 0 {
 				return nil
@@ -260,8 +282,10 @@ func (c *Client) Call(ctx context.Context, operationID string, in CallInput, out
 			return nil
 		}
 		if (res.StatusCode == 429 || res.StatusCode == 502 || res.StatusCode == 503 || res.StatusCode == 504) && idempotent && attempt < c.maxRetries {
-			sleep(ctx, backoff(attempt, res.Header.Get("retry-after")))
-			continue
+			if sleep(ctx, backoff(attempt, res.Header.Get("retry-after"))); ctx.Err() == nil {
+				continue
+			}
+			return &Error{Status: res.StatusCode, Code: "CANCELLED", OperationID: operationID, Message: operationID + " was cancelled while waiting to retry", Err: ctx.Err(), IdempotencyKey: key}
 		}
 		var env struct {
 			Error struct {
@@ -272,7 +296,10 @@ func (c *Client) Call(ctx context.Context, operationID string, in CallInput, out
 			} `json:"error"`
 		}
 		_ = json.Unmarshal(raw, &env)
-		e := &Error{Status: res.StatusCode, Code: env.Error.Code, RequestID: firstNonEmpty(env.Error.RequestID, res.Header.Get("x-request-id")), OperationID: operationID, Outcome: env.Error.Outcome, Body: raw}
+		e := &Error{Status: res.StatusCode, Code: env.Error.Code, RequestID: firstNonEmpty(env.Error.RequestID, res.Header.Get("x-request-id")), OperationID: operationID, Outcome: env.Error.Outcome, Body: raw, IdempotencyKey: key}
+		if e.Outcome == "" && write && (res.StatusCode == 502 || res.StatusCode == 504) {
+			e.Outcome = "unknown"
+		}
 		if e.Code == "" {
 			e.Code = "HTTP_" + strconv.Itoa(res.StatusCode)
 		}

@@ -3,10 +3,12 @@ package minds
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestRememberRecallUpdateAndErrors(t *testing.T) {
@@ -56,5 +58,30 @@ func TestRememberRecallUpdateAndErrors(t *testing.T) {
 	}
 	if len(Operations("graph cypher")) == 0 || len(Operations("")) < 150 {
 		t.Fatalf("operation catalog too small: %d", len(Operations("")))
+	}
+}
+
+func TestLifecycleNotRetriedAndUsageBounds(t *testing.T) {
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "POST" && strings.HasSuffix(r.URL.Path, "/stop") {
+			calls++
+			w.WriteHeader(503)
+			return
+		}
+		w.WriteHeader(404)
+	}))
+	defer srv.Close()
+	acct := NewAccountClient(Options{APIKey: "k", BaseURL: srv.URL})
+	_, err := acct.StopMind(context.Background(), "44444444-4444-4444-8444-444444444444", 2)
+	if calls != 1 {
+		t.Fatalf("stop must not be retried automatically, sent %d times (%v)", calls, err)
+	}
+	var e *Error
+	if !errors.As(err, &e) || e.IdempotencyKey == "" {
+		t.Fatalf("keyed write error must carry its idempotency key: %v", err)
+	}
+	if err := acct.Usage(context.Background(), time.Now(), time.Time{}, nil); !IsCode(err, "INVALID_REQUEST") {
+		t.Fatalf("usage with only from must refuse locally, got %v", err)
 	}
 }

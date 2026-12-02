@@ -112,8 +112,8 @@ func (c *InstanceClient) Recall(ctx context.Context, query string, o *RecallOpti
 	if filtered {
 		ask = 100
 	}
-	if len(query) > 1000 {
-		query = query[:1000]
+	if r := []rune(query); len(r) > 1000 {
+		query = string(r[:1000])
 	}
 	var rows []Memory
 	if err := c.Call(ctx, "minds_searchMemory", CallInput{Query: url.Values{"mind": {mind}}, Body: map[string]any{"text": query, "limit": ask}}, &rows); err != nil {
@@ -152,8 +152,14 @@ func (c *InstanceClient) GetMemory(ctx context.Context, storageID, mind string) 
 	if err != nil {
 		return nil, err
 	}
-	var out Memory
-	return &out, c.Call(ctx, "minds_getEpisodicMemory", CallInput{Path: map[string]string{"storage_id": storageID}, Query: url.Values{"mind": {m}}}, &out)
+	// The API wraps one memory as {"item": {...}} (Minds.ReadMemory).
+	var out struct {
+		Item Memory `json:"item"`
+	}
+	if err := c.Call(ctx, "minds_getEpisodicMemory", CallInput{Path: map[string]string{"storage_id": storageID}, Query: url.Values{"mind": {m}}}, &out); err != nil {
+		return nil, err
+	}
+	return &out.Item, nil
 }
 
 // UpdateMemory replaces a memory's content in place (same storage id, other metadata kept).

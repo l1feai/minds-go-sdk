@@ -37,7 +37,7 @@ type CreateOptions struct {
 	Plan           string   // free (default) or pro
 	ProfileID      string   // F1, D1, D2
 	Services       []string // engine groups; kv and memory always run
-	IdempotencyKey string   // default a new UUID v4
+	IdempotencyKey string   // default a new UUID v4; a failed create's *Error carries the key to retry with
 	// Wait > 0 polls until the Mind is ready, up to this long.
 	Wait time.Duration
 }
@@ -177,9 +177,13 @@ func (c *AccountClient) ResizeMind(ctx context.Context, mindID, profileID string
 // Usage reads Minds usage (zero times = the last 24 hours).
 func (c *AccountClient) Usage(ctx context.Context, from, to time.Time, out any) error {
 	q := url.Values{}
-	if !from.IsZero() {
-		q.Set("from", from.UTC().Format(time.RFC3339))
-		q.Set("to", to.UTC().Format(time.RFC3339))
+	// With neither bound the gateway answers for the last 24 hours; it needs both or neither.
+	if !from.IsZero() || !to.IsZero() {
+		if from.IsZero() || to.IsZero() {
+			return &Error{Code: "INVALID_REQUEST", OperationID: "minds_getUsage", Message: "Usage needs both from and to, or neither (the last 24 hours)"}
+		}
+		q.Set("from", from.UTC().Format(time.RFC3339Nano))
+		q.Set("to", to.UTC().Format(time.RFC3339Nano))
 	}
 	return c.Call(ctx, "minds_getUsage", CallInput{Query: q}, out)
 }
